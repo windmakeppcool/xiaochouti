@@ -344,7 +344,6 @@ h1, h2, h3, h4, p { margin: 0; }
 .tile--spacer { visibility: hidden; pointer-events: none; }
 .tile--cross { position: absolute; pointer-events: auto; z-index: 4; box-shadow: 0 8px 22px rgba(0,0,0,.22); }
 .tile--cross .tile__span { opacity: 1; background: var(--accent); }
-.tile--cross .tile__text { font-size: 44px; }
 /* 跨档放置用的分界线落点（仅拖动时激活） */
 .tier__boundary {
   position: absolute; left: 0; right: 0; height: 34px; margin-top: -17px; z-index: 5;

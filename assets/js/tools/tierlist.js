@@ -226,7 +226,7 @@ export function mount(root) {
         const el = wrap.firstElementChild;
         el.style.visibility = "hidden";
         overlay.appendChild(el);
-        linked.push({ el, upEl, id: it.id, J, it });
+        linked.push({ el, upEl, id: it.id, J });
       });
     });
     linked.forEach(({ el, upEl, id }) => {
@@ -239,17 +239,12 @@ export function mount(root) {
     // 2) 版式稳定后再测量定位，避免分界线与物件位置不一致
     const ovRect = overlay.getBoundingClientRect();
     const topOf = (el) => el.getBoundingClientRect().top - ovRect.top;
-    linked.forEach(({ el, upEl, J, it }) => {
+    linked.forEach(({ el, upEl, J }) => {
       const cur = tierEls[J], next = tierEls[J + 1];
       el.style.left = `${upEl.getBoundingClientRect().left - ovRect.left}px`;
-      if (it.type === "image") {
-        // 图片跨档：外框贴合图片高度，垂直居中于分界线，不随跨档纵向拉高
-        el.style.top = `${next ? topOf(next) : topOf(cur) + cur.offsetHeight}px`;
-        el.style.translate = "0 -50%";
-      } else {
-        el.style.top = `${topOf(cur)}px`;
-        el.style.height = `${cur.offsetHeight + (next ? next.offsetHeight : 0)}px`;
-      }
+      // 跨档物件保持自身大小，垂直居中于分界线，不做纵向拉伸
+      el.style.top = `${next ? topOf(next) : topOf(cur) + cur.offsetHeight}px`;
+      el.style.translate = "0 -50%";
       el.style.visibility = "";
     });
 
@@ -692,16 +687,11 @@ export function mount(root) {
         const startY = ty + th / 2 - ((lines.length - 1) * lh) / 2;
         lines.forEach((ln, k) => ctx.fillText(ln, outer + labelW / 2, startY + k * lh));
 
-        // 本档自身的跨档物件：占最左侧
+        // 本档自身的跨档物件：保持单格大小，居中于分界线，不纵向拉伸
         let cx = itemsX;
         crossesOf(t).forEach((it) => {
           const w = itemW(it);
-          if (it.type === "image") {
-            // 图片跨档：盒子保持单档高度，居中于分界线，不纵向拉伸
-            drawItem(ctx, it, cx, ty + th - tileSize / 2, w, tileSize, loaded, fs);
-          } else {
-            drawItem(ctx, it, cx, ty, w, th + (tierHeights[ti + 1] || 0), loaded, fs);
-          }
+          drawItem(ctx, it, cx, ty + th - tileSize / 2, w, tileSize, loaded, fs);
           cx += w + gap;
         });
 
