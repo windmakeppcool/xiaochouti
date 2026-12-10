@@ -297,7 +297,7 @@ export function mount(root) {
   function makeCross(id, idx) {
     const n = state.tiers.length;
     if (idx < 0 || idx >= n - 1) { setStatus("最底层无法再向下跨档", false); return; }
-    const hasCross = (t) => !!t && t.items.some((x) => x.span === 2);
+    const hasCross = (t) => !!t && t.items.some((x) => x.span === 2 && x.id !== id);
     if (hasCross(state.tiers[idx - 1]) || hasCross(state.tiers[idx + 1])) {
       setStatus("相邻档位已有跨档物件，暂不支持连续跨档", false);
       return;
