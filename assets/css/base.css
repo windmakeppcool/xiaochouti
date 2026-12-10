@@ -289,15 +289,21 @@ h1, h2, h3, h4, p { margin: 0; }
 /* ============ Tier list 从夯到拉 ============ */
 .tier-toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .tier-toolbar .grow { flex: 1 1 160px; }
-.tier-board { display: grid; gap: 10px; margin-top: 4px; }
+.tier-board {
+  position: relative; margin-top: 4px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+}
 .tier {
   display: grid; grid-template-columns: 108px 1fr; border-radius: 12px; overflow: hidden;
   border: 1px solid var(--line); background: var(--surface); min-height: 96px;
 }
+/* 榜单内：层级之间无缝相连，仅在交界处保留一条分隔线 */
+.tier-board > .tier { border-radius: 0; border: 0; border-top: 1px solid var(--line); }
+.tier-board > .tier:first-child { border-top: 0; }
 .tier__label {
   display: flex; align-items: center; justify-content: center; text-align: center;
-  color: #fff; font-weight: 850; font-size: 17px; padding: 10px 8px; letter-spacing: .02em;
-  text-shadow: 0 1px 2px rgba(0,0,0,.22); cursor: text; word-break: break-word; line-height: 1.2;
+  font-weight: 850; font-size: 17px; padding: 10px 8px; letter-spacing: .02em;
+  color: #fff; cursor: text; word-break: break-word; line-height: 1.2;
 }
 .tier__label:hover { box-shadow: inset 0 0 0 2px rgba(255,255,255,.5); }
 .tier__items {
@@ -322,6 +328,30 @@ h1, h2, h3, h4, p { margin: 0; }
   display: grid; place-items: center; opacity: 0; transition: opacity .15s var(--ease);
 }
 .tile:hover .tile__del { opacity: 1; }
+.tile__span {
+  position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: rgba(0,0,0,.62); color: #fff; border: 0; cursor: pointer; font-size: 12px; line-height: 1;
+  display: grid; place-items: center; opacity: 0; transition: opacity .15s var(--ease); padding: 0;
+}
+.tile:hover .tile__span { opacity: 1; }
+.tier.is-over .tier__items { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+/* 跨档：物件占据相邻两档，视觉上横跨分界线 */
+.tier__overlay { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.tile--spacer { visibility: hidden; pointer-events: none; }
+.tile--cross { position: absolute; pointer-events: auto; z-index: 4; box-shadow: 0 8px 22px rgba(0,0,0,.22); }
+.tile--cross .tile__span { opacity: 1; background: var(--accent); }
+.tile--cross .tile__text { font-size: 44px; }
+/* 跨档放置用的分界线落点（仅拖动时激活） */
+.tier__boundary {
+  position: absolute; left: 0; right: 0; height: 34px; margin-top: -17px; z-index: 5;
+  pointer-events: none; transition: background .15s var(--ease);
+}
+.tier-board.is-dragging .tier__boundary { pointer-events: auto; }
+.tier-board.is-dragging .tier__boundary:hover,
+.tier__boundary.is-active {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
 .pool { min-height: 88px; }
 
 .color-input { width: 40px; height: 40px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }

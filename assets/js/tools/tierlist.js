@@ -2,13 +2,16 @@
 
 const KEY = "drawer.tierlist.v1";
 
+/* 配色严格对齐 conghangdaola.com 默认档位：
+   夯 #FF0000 · 顶级 #FFC000 · 人上人 #FFFF00 · NPC #FFF2CC · 拉 #FFFFFF
+   其余档位数沿用同一「红→金→黄→米→白」色系 */
 const PALETTES = {
-  3: ["#ff4d4d", "#ffc53d", "#9aa0a6"],
-  4: ["#ff4d4d", "#ffa940", "#8fd14f", "#9aa0a6"],
-  5: ["#ff4d4d", "#ff8a3d", "#ffc53d", "#8fd14f", "#9aa0a6"],
-  6: ["#ff4d4d", "#ff7a45", "#ffa940", "#ffc53d", "#8fd14f", "#9aa0a6"],
-  7: ["#ff4d4d", "#ff6b45", "#ff8a3d", "#ffa940", "#ffc53d", "#8fd14f", "#9aa0a6"],
-  8: ["#ff4d4d", "#ff6b45", "#ff8a3d", "#ffa940", "#ffc53d", "#c9d94f", "#8fd14f", "#9aa0a6"],
+  3: ["#FF0000", "#FFC000", "#FFFFFF"],
+  4: ["#FF0000", "#FFC000", "#FFF2CC", "#FFFFFF"],
+  5: ["#FF0000", "#FFC000", "#FFFF00", "#FFF2CC", "#FFFFFF"],
+  6: ["#FF0000", "#FF8000", "#FFC000", "#FFFF00", "#FFF2CC", "#FFFFFF"],
+  7: ["#FF0000", "#FF6000", "#FFA000", "#FFC000", "#FFFF00", "#FFF2CC", "#FFFFFF"],
+  8: ["#FF0000", "#FF5000", "#FF8000", "#FFB000", "#FFE000", "#FFFF00", "#FFF2CC", "#FFFFFF"],
 };
 const NAMES_ZH = {
   3: ["夯", "还行", "拉"],
@@ -24,6 +27,16 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+/* 依据底色亮度，自动选用深/浅文字，保证层级名清晰可读 */
+function labelInk(hex) {
+  const c = String(hex).replace("#", "");
+  const n = c.length === 3 ? c.split("").map((x) => x + x).join("") : c;
+  const r = parseInt(n.slice(0, 2), 16) || 0;
+  const g = parseInt(n.slice(2, 4), 16) || 0;
+  const b = parseInt(n.slice(4, 6), 16) || 0;
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? "#1a1a17" : "#ffffff";
+}
+
 function defaultState() {
   return {
     title: "我的从夯到拉榜单",
@@ -38,7 +51,12 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      if (s && Array.isArray(s.tiers)) return s;
+      if (s && Array.isArray(s.tiers)) {
+        // 兼容旧数据：改用新版配色
+        const n = s.tiers.length;
+        if (PALETTES[n]) s.tiers.forEach((t, i) => (t.color = PALETTES[n][i]));
+        return s;
+      }
     }
   } catch { /* ignore */ }
   return defaultState();
@@ -96,6 +114,8 @@ export function mount(root) {
 
   <input type="file" id="tl-file" accept="image/*" multiple class="hidden" />
 
+  <p class="small muted" style="margin:0 2px 8px">拖动物件到层级里排序；把物件拖到两档之间的<span class="muted">分界线</span>上，或点击物件左上角 <b>⇅</b>，即可让它横跨相邻两档。</p>
+
   <div class="tier-board" id="tl-board"></div>
 
   <div class="panel stack" style="margin-top:18px">
@@ -138,25 +158,75 @@ export function mount(root) {
   }
 
   /* ---------- render ---------- */
-  function tileHTML(it) {
-    const inner = it.type === "image"
+  function tileInner(it) {
+    return it.type === "image"
       ? `<img src="${esc(it.src)}" alt="" draggable="false" />`
       : `<span class="tile__text">${esc(it.text)}</span>`;
-    return `<div class="tile" draggable="true" data-id="${it.id}" title="拖动排序 · 双击复制">
-      ${inner}<button class="tile__del" data-del="${it.id}" type="button" title="删除">×</button>
+  }
+
+  function tileHTML(it, withSpan) {
+    const cross = it.span === 2;
+    const spanBtn = withSpan
+      ? `<button class="tile__span" data-span="${it.id}" type="button" title="${cross ? "取消跨档" : "跨两档放置"}">⇅</button>`
+      : "";
+    return `<div class="tile${cross ? " tile--cross" : ""}" draggable="true" data-id="${it.id}" title="拖动排序 · 双击复制">
+      ${tileInner(it)}${spanBtn}<button class="tile__del" data-del="${it.id}" type="button" title="删除">×</button>
     </div>`;
   }
 
-  function tierHTML(t) {
-    return `<div class="tier" data-tier-id="${t.id}">
-      <div class="tier__label" contenteditable="true" spellcheck="false" style="background:${t.color}" data-tier-id="${t.id}">${esc(t.name)}</div>
-      <div class="tier__items" data-tier-id="${t.id}">${t.items.map(tileHTML).join("")}</div>
+  function tierHTML(t, idx) {
+    const inherited = idx > 0 ? state.tiers[idx - 1].items.filter((i) => i.span === 2) : [];
+    const parts = inherited.map(() => "");
+    // 上一档跨下来的物件，在本档开头预留一个不可见的占位
+    inherited.forEach((it, k) => (parts[k] = `<div class="tile tile--spacer" data-down="${it.id}"></div>`));
+    t.items.forEach((it) => {
+      parts.push(it.span === 2
+        ? `<div class="tile tile--spacer" data-up="${it.id}"></div>`
+        : tileHTML(it, true));
+    });
+    return `<div class="tier" data-tier-id="${t.id}" data-idx="${idx}">
+      <div class="tier__label" contenteditable="true" spellcheck="false" style="background:${t.color};color:${labelInk(t.color)}" data-tier-id="${t.id}">${esc(t.name)}</div>
+      <div class="tier__items" data-tier-id="${t.id}">${parts.join("")}</div>
     </div>`;
   }
 
   function render() {
-    boardEl.innerHTML = state.tiers.map(tierHTML).join("");
-    poolEl.innerHTML = state.pool.map(tileHTML).join("");
+    boardEl.innerHTML = state.tiers.map(tierHTML).join("") + `<div class="tier__overlay" id="tl-overlay"></div>`;
+    poolEl.innerHTML = state.pool.map((it) => tileHTML(it, false)).join("");
+    requestAnimationFrame(layoutOverlay);
+  }
+
+  /* ---------- 跨档图层定位 ---------- */
+  function layoutOverlay() {
+    const overlay = boardEl.querySelector("#tl-overlay");
+    if (!overlay) return;
+    overlay.innerHTML = "";
+    const ovRect = overlay.getBoundingClientRect();
+    const tierEls = [...boardEl.querySelectorAll(":scope > .tier")];
+
+    state.tiers.forEach((t, J) => {
+      t.items.forEach((it) => {
+        if (it.span !== 2) return;
+        const upEl = boardEl.querySelector(`[data-up="${it.id}"]`);
+        const cur = tierEls[J], next = tierEls[J + 1];
+        if (!upEl || !cur) return;
+        const wrap = document.createElement("div");
+        wrap.innerHTML = tileHTML(it, true);
+        const el = wrap.firstElementChild;
+        el.style.left = `${upEl.getBoundingClientRect().left - ovRect.left}px`;
+        el.style.top = `${cur.getBoundingClientRect().top - ovRect.top}px`;
+        el.style.height = `${cur.offsetHeight + (next ? next.offsetHeight : 0)}px`;
+        overlay.appendChild(el);
+      });
+    });
+
+    for (let i = 0; i < tierEls.length - 1; i++) {
+      const b = document.createElement("div");
+      b.className = "tier__boundary";
+      b.dataset.boundary = String(i);
+      b.style.top = `${tierEls[i + 1].getBoundingClientRect().top - ovRect.top}px`;
+      overlay.appendChild(b);
+    }
   }
 
   /* ---------- item ops ---------- */
@@ -179,6 +249,7 @@ export function mount(root) {
     const loc = locate(id);
     if (!loc) return;
     const [item] = loc.list.splice(loc.i, 1);
+    item.span = undefined; // 放回普通档位即取消跨档
     const targetList = targetTierId
       ? (state.tiers.find((t) => t.id === targetTierId) || state.pool).items
       : state.pool;
@@ -188,6 +259,24 @@ export function mount(root) {
     targetList.splice(idx, 0, item);
   }
 
+  /* 让物件跨占第 idx 档与第 idx+1 档 */
+  function makeCross(id, idx) {
+    const n = state.tiers.length;
+    if (idx < 0 || idx >= n - 1) { setStatus("最底层无法再向下跨档", false); return; }
+    const hasCross = (t) => !!t && t.items.some((x) => x.span === 2);
+    if (hasCross(state.tiers[idx - 1]) || hasCross(state.tiers[idx + 1])) {
+      setStatus("相邻档位已有跨档物件，暂不支持连续跨档", false);
+      return;
+    }
+    const loc = locate(id);
+    if (!loc) return;
+    const [item] = loc.list.splice(loc.i, 1);
+    item.span = 2;
+    state.tiers[idx].items.unshift(item);
+    render(); persist();
+    setStatus(`已跨档：${state.tiers[idx].name} ↔ ${state.tiers[idx + 1].name}`);
+  }
+
   function addToPool(item) {
     state.pool.push(item);
     render();
@@ -195,7 +284,7 @@ export function mount(root) {
   }
 
   function dropIndex(container, e) {
-    const tiles = [...container.querySelectorAll(".tile")].filter((t) => t.dataset.id !== dragId);
+    const tiles = [...container.querySelectorAll(".tile")].filter((t) => t.dataset.id && t.dataset.id !== dragId);
     if (!tiles.length) return 0;
     let best = 0, bestD = Infinity, after = false;
     tiles.forEach((t, k) => {
@@ -226,8 +315,21 @@ export function mount(root) {
     if (e.target.closest(".tier__label") && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
   });
 
-  // 删除 / 复制
+  // 删除 / 跨档 / 复制
   root.addEventListener("click", (e) => {
+    const sp = e.target.closest(".tile__span");
+    if (sp) {
+      const id = sp.dataset.span;
+      const item = findItem(id);
+      if (!item) return;
+      if (item.span === 2) { item.span = undefined; render(); persist(); }
+      else {
+        const idx = state.tiers.findIndex((t) => t.items.some((x) => x.id === id));
+        if (idx === -1) { setStatus("请先把物件拖入层级再跨档", false); return; }
+        makeCross(id, idx);
+      }
+      return;
+    }
     const del = e.target.closest(".tile__del");
     if (del) {
       const loc = locate(del.dataset.del);
@@ -236,7 +338,7 @@ export function mount(root) {
   });
   root.addEventListener("dblclick", (e) => {
     const tile = e.target.closest(".tile");
-    if (!tile) return;
+    if (!tile || !tile.dataset.id) return;
     const loc = locate(tile.dataset.id);
     if (!loc) return;
     loc.list.splice(loc.i + 1, 0, { ...findItem(tile.dataset.id), id: uid() });
@@ -246,43 +348,60 @@ export function mount(root) {
   // 拖拽
   root.addEventListener("dragstart", (e) => {
     const tile = e.target.closest(".tile");
-    if (!tile) return;
+    if (!tile || !tile.dataset.id) return;
     dragId = tile.dataset.id;
     tile.classList.add("dragging");
+    boardEl.classList.add("is-dragging");
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", dragId);
   });
   root.addEventListener("dragend", (e) => {
     const tile = e.target.closest(".tile");
     if (tile) tile.classList.remove("dragging");
-    boardEl.querySelectorAll(".tier").forEach((el) => el.classList.remove("is-over"));
     dragId = null;
+    boardEl.classList.remove("is-dragging");
+    boardEl.querySelectorAll(".tier").forEach((el) => el.classList.remove("is-over"));
+    boardEl.querySelectorAll(".tier__boundary").forEach((el) => el.classList.remove("is-active"));
   });
   root.addEventListener("dragover", (e) => {
+    const b = e.target.closest(".tier__boundary");
+    if (b) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      boardEl.querySelectorAll(".tier__boundary").forEach((el) => el.classList.toggle("is-active", el === b));
+      boardEl.querySelectorAll(".tier").forEach((el) => el.classList.remove("is-over"));
+      return;
+    }
     const zone = e.target.closest(".tier__items");
     if (!zone) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
+    boardEl.querySelectorAll(".tier__boundary").forEach((el) => el.classList.remove("is-active"));
     const tier = zone.closest(".tier");
     boardEl.querySelectorAll(".tier").forEach((el) => el.classList.toggle("is-over", el === tier));
   });
   root.addEventListener("dragleave", (e) => {
+    const b = e.target.closest(".tier__boundary");
+    if (b) b.classList.remove("is-active");
     const zone = e.target.closest(".tier__items");
-    if (zone && !zone.contains(e.relatedTarget)) {
-      zone.closest(".tier")?.classList.remove("is-over");
-    }
+    if (zone && !zone.contains(e.relatedTarget)) zone.closest(".tier")?.classList.remove("is-over");
   });
   root.addEventListener("drop", (e) => {
+    const b = e.target.closest(".tier__boundary");
     const zone = e.target.closest(".tier__items");
-    if (!zone) return;
+    if (!b && !zone) return;
     e.preventDefault();
     const id = dragId || e.dataTransfer.getData("text/plain");
     if (!id) return;
-    const tierId = zone.dataset.tierId || null;
-    const index = dropIndex(zone, e);
-    moveItem(id, tierId, index);
-    render(); persist();
+    if (b) {
+      makeCross(id, Number(b.dataset.boundary));
+    } else {
+      moveItem(id, zone.dataset.tierId || null, dropIndex(zone, e));
+      render(); persist();
+    }
+    boardEl.classList.remove("is-dragging");
     boardEl.querySelectorAll(".tier").forEach((el) => el.classList.remove("is-over"));
+    boardEl.querySelectorAll(".tier__boundary").forEach((el) => el.classList.remove("is-active"));
   });
 
   // 添加图片
@@ -330,12 +449,13 @@ export function mount(root) {
   function applyPreset(n, style) {
     const names = style === "en" && n === 6 ? NAMES_EN[6] : NAMES_ZH[n];
     const colors = PALETTES[n];
+    // 换档时清除跨档标记，避免指向不存在的分界
+    state.tiers.forEach((t) => t.items.forEach((it) => (it.span = undefined)));
     const old = state.tiers;
     const next = [];
     for (let i = 0; i < n; i++) {
       next.push({ id: uid(), name: names[i], color: colors[i], items: old[i] ? old[i].items : [] });
     }
-    // 被裁掉的层级内容退回素材区
     for (let i = n; i < old.length; i++) state.pool.push(...old[i].items);
     state.tiers = next;
     render(); persist();
@@ -383,45 +503,84 @@ export function mount(root) {
     ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
   }
 
+  function drawItem(ctx, it, x, y, w, h, loaded, fs) {
+    ctx.fillStyle = "#ffffff";
+    rr(ctx, x, y, w, h, 10);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(22,21,15,.12)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    if (it.type === "image") {
+      const img = loaded[it.src];
+      if (img) {
+        ctx.save();
+        rr(ctx, x, y, w, h, 10);
+        ctx.clip();
+        cover(ctx, img, x, y, w, h);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = "#c9c6bd";
+        ctx.font = fs(700, 22);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("IMG", x + w / 2, y + h / 2);
+      }
+    } else {
+      const len = [...it.text].length;
+      const size = len <= 2 ? 40 : len <= 4 ? 30 : len <= 8 ? 20 : 15;
+      ctx.fillStyle = "#16150f";
+      ctx.font = fs(700, size);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(it.text, x + w / 2, y + h / 2 + 1);
+    }
+  }
+
   async function exportPNG() {
     const btn = $("#tl-export");
     btn.disabled = true;
     setStatus("正在生成图片…");
     try {
-      const titles = [...new Set(state.tiers.flatMap((t) => t.items).filter((i) => i.type === "image").map((i) => i.src))];
+      const srcs = [...new Set(state.tiers.flatMap((t) => t.items).filter((i) => i.type === "image").map((i) => i.src))];
       const loaded = {};
-      await Promise.all(titles.map(async (src) => { loaded[src] = await loadImage(src); }));
+      await Promise.all(srcs.map(async (s) => { loaded[s] = await loadImage(s); }));
 
       const scale = 2;
       const S = (v) => v * scale;
-      const labelW = 128, tile = 96, gap = 12, padX = 16, padY = 14, tierGap = 12, outer = 30;
+      const labelW = 128, tileSize = 96, gap = 12, padX = 16, padY = 14, outer = 30;
       const headerH = state.title || state.author ? 76 : 0;
-      const itemsMax = Math.max(1, ...state.tiers.map((t) => t.items.length));
-      const colsCap = Math.max(3, Math.min(10, Math.floor((1120 - labelW - 2 * padX + gap) / (tile + gap))));
-      const cols = Math.min(itemsMax, colsCap);
-      const boardInnerW = cols * tile + (cols - 1) * gap;
+
+      // 每档：跨档占用的列数（本档向下的 + 上一档跨下来的）
+      const reserved = state.tiers.map((t, i) => {
+        const own = t.items.filter((x) => x.span === 2).length;
+        const inh = i > 0 ? state.tiers[i - 1].items.filter((x) => x.span === 2).length : 0;
+        return own + inh;
+      });
+      const needCols = Math.max(1, ...state.tiers.map((t, i) => reserved[i] + t.items.filter((x) => x.span !== 2).length));
+      const colsCap = Math.max(3, Math.min(12, Math.floor((1120 - labelW - 2 * padX + gap) / (tileSize + gap))));
+      const cols = Math.min(needCols, colsCap);
+      const boardInnerW = cols * tileSize + (cols - 1) * gap;
       const tierW = labelW + boardInnerW + 2 * padX;
       const canvasW = outer * 2 + tierW;
 
-      const tierHeights = state.tiers.map((t) => {
-        const rows = Math.max(1, Math.ceil(t.items.length / cols));
-        return padY * 2 + rows * tile + (rows - 1) * gap;
-      });
-      const canvasH = outer * 2 + headerH + tierHeights.reduce((a, b) => a + b, 0) + tierGap * Math.max(0, state.tiers.length - 1);
+      const rowH = (count) => {
+        const rows = Math.max(1, Math.ceil(count / cols));
+        return padY * 2 + rows * tileSize + (rows - 1) * gap;
+      };
+      const tierHeights = state.tiers.map((t, i) => rowH(reserved[i] + t.items.filter((x) => x.span !== 2).length));
+      const boardH = tierHeights.reduce((a, b) => a + b, 0);
+      const canvasH = outer * 2 + headerH + boardH;
 
       const cvs = document.createElement("canvas");
       cvs.width = Math.round(S(canvasW));
       cvs.height = Math.round(S(canvasH));
       const ctx = cvs.getContext("2d");
       ctx.scale(scale, scale);
-
       const fs = (weight, size) => `${weight} ${size}px "PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif`;
 
-      // 背景
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvasW, canvasH);
 
-      // 页眉
       if (headerH) {
         ctx.fillStyle = "#16150f";
         ctx.font = fs(800, 30);
@@ -436,31 +595,31 @@ export function mount(root) {
         }
       }
 
-      let y = outer + headerH;
-      for (let ti = 0; ti < state.tiers.length; ti++) {
-        const t = state.tiers[ti];
-        const h = tierHeights[ti];
+      const boardTop = outer + headerH;
+      const tierTops = [];
+      let acc = boardTop;
+      state.tiers.forEach((t, ti) => { tierTops[ti] = acc; acc += tierHeights[ti]; });
 
-        // 层级底色
+      // 整块榜单（圆角裁剪），层级之间无缝
+      ctx.save();
+      rr(ctx, outer, boardTop, tierW, boardH, 12);
+      ctx.clip();
+      state.tiers.forEach((t, ti) => {
+        const ty = tierTops[ti], th = tierHeights[ti];
         ctx.fillStyle = "#f5f4f0";
-        rr(ctx, outer, y, tierW, h, 12);
-        ctx.fill();
-
-        // 左侧色块（左圆角）
+        ctx.fillRect(outer, ty, tierW, th);
         ctx.fillStyle = t.color;
-        ctx.beginPath();
-        ctx.moveTo(outer + 12, y);
-        ctx.lineTo(outer + labelW, y);
-        ctx.lineTo(outer + labelW, y + h);
-        ctx.lineTo(outer + 12, y + h);
-        ctx.arcTo(outer, y + h, outer, y, 12);
-        ctx.lineTo(outer, y + 12);
-        ctx.arcTo(outer, y, outer + 12, y, 12);
-        ctx.closePath();
-        ctx.fill();
+        ctx.fillRect(outer, ty, labelW, th);
+        if (ti > 0) { ctx.fillStyle = "rgba(22,21,15,.10)"; ctx.fillRect(outer, ty, tierW, 1); }
+      });
+      ctx.restore();
 
-        // 层级名（白色，自动换行）
-        ctx.fillStyle = "#ffffff";
+      const itemsX = outer + labelW + padX;
+      state.tiers.forEach((t, ti) => {
+        const ty = tierTops[ti], th = tierHeights[ti];
+
+        // 层级名（自动换行，依据底色自动选深浅）
+        ctx.fillStyle = labelInk(t.color);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         const nameSize = t.name.length > 3 ? 18 : 24;
@@ -475,52 +634,27 @@ export function mount(root) {
         }
         if (line) lines.push(line);
         const lh = nameSize + 4;
-        const startY = y + h / 2 - ((lines.length - 1) * lh) / 2;
+        const startY = ty + th / 2 - ((lines.length - 1) * lh) / 2;
         lines.forEach((ln, k) => ctx.fillText(ln, outer + labelW / 2, startY + k * lh));
 
-        // 物件
-        const itemsX = outer + labelW + padX;
-        for (let k = 0; k < t.items.length; k++) {
-          const it = t.items[k];
-          const col = k % cols, row = Math.floor(k / cols);
-          const ix = itemsX + col * (tile + gap);
-          const iy = y + padY + row * (tile + gap);
+        // 本档自身的跨档物件：向下横跨两档，占据最左侧若干列
+        const own = t.items.filter((x) => x.span === 2);
+        own.forEach((it, ci) => {
+          const ix = itemsX + ci * (tileSize + gap);
+          const h = th + (tierHeights[ti + 1] || 0);
+          drawItem(ctx, it, ix, ty, tileSize, h, loaded, fs);
+        });
 
-          ctx.fillStyle = "#ffffff";
-          rr(ctx, ix, iy, tile, tile, 10);
-          ctx.fill();
-          ctx.strokeStyle = "rgba(22,21,15,.12)";
-          ctx.lineWidth = 1;
-          ctx.stroke();
-
-          if (it.type === "image") {
-            const img = loaded[it.src];
-            if (img) {
-              ctx.save();
-              rr(ctx, ix, iy, tile, tile, 10);
-              ctx.clip();
-              cover(ctx, img, ix, iy, tile, tile);
-              ctx.restore();
-            } else {
-              ctx.fillStyle = "#c9c6bd";
-              ctx.font = fs(700, 22);
-              ctx.textAlign = "center";
-              ctx.textBaseline = "middle";
-              ctx.fillText("IMG", ix + tile / 2, iy + tile / 2);
-            }
-          } else {
-            const len = [...it.text].length;
-            const tSize = len <= 2 ? 40 : len <= 4 ? 30 : len <= 8 ? 20 : 15;
-            ctx.fillStyle = "#16150f";
-            ctx.font = fs(700, tSize);
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(it.text, ix + tile / 2, iy + tile / 2 + 1);
-          }
-        }
-
-        y += h + tierGap;
-      }
+        // 普通物件：列号顺延，避开被跨档占据的列
+        const normals = t.items.filter((x) => x.span !== 2);
+        normals.forEach((it, k) => {
+          const idx = reserved[ti] + k;
+          const col = idx % cols, row = Math.floor(idx / cols);
+          const ix = itemsX + col * (tileSize + gap);
+          const iy = ty + padY + row * (tileSize + gap);
+          drawItem(ctx, it, ix, iy, tileSize, tileSize, loaded, fs);
+        });
+      });
 
       cvs.toBlob((blob) => {
         btn.disabled = false;
@@ -539,7 +673,10 @@ export function mount(root) {
     }
   }
 
+  const onResize = () => layoutOverlay();
+  window.addEventListener("resize", onResize);
+
   render();
 
-  return () => { clearTimeout(statusTimer); };
+  return () => { clearTimeout(statusTimer); window.removeEventListener("resize", onResize); };
 }
