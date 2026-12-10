@@ -166,10 +166,11 @@ export function mount(root) {
 
   function tileHTML(it, withSpan) {
     const cross = it.span === 2;
+    const img = it.type === "image" ? " tile--img" : "";
     const spanBtn = withSpan
       ? `<button class="tile__span" data-span="${it.id}" type="button" title="${cross ? "取消跨档" : "跨两档放置"}">⇅</button>`
       : "";
-    return `<div class="tile${cross ? " tile--cross" : ""}" draggable="true" data-id="${it.id}" title="拖动排序 · 双击复制">
+    return `<div class="tile${img}${cross ? " tile--cross" : ""}" draggable="true" data-id="${it.id}" title="拖动排序 · 双击复制">
       ${tileInner(it)}${spanBtn}<button class="tile__del" data-del="${it.id}" type="button" title="删除">×</button>
     </div>`;
   }
@@ -193,7 +194,17 @@ export function mount(root) {
   function render() {
     boardEl.innerHTML = state.tiers.map(tierHTML).join("") + `<div class="tier__overlay" id="tl-overlay"></div>`;
     poolEl.innerHTML = state.pool.map((it) => tileHTML(it, false)).join("");
-    requestAnimationFrame(layoutOverlay);
+    scheduleOverlay();
+  }
+
+  // 图片尺寸就绪后再定位一次，避免跨档占位宽度不准
+  function scheduleOverlay() {
+    requestAnimationFrame(() => {
+      layoutOverlay();
+      boardEl.querySelectorAll(".tile--img img").forEach((im) => {
+        if (!im.complete) im.addEventListener("load", layoutOverlay, { once: true });
+      });
+    });
   }
 
   /* ---------- 跨档图层定位 ---------- */
@@ -204,6 +215,7 @@ export function mount(root) {
     const ovRect = overlay.getBoundingClientRect();
     const tierEls = [...boardEl.querySelectorAll(":scope > .tier")];
 
+    const linked = [];
     state.tiers.forEach((t, J) => {
       t.items.forEach((it) => {
         if (it.span !== 2) return;
@@ -217,7 +229,16 @@ export function mount(root) {
         el.style.top = `${cur.getBoundingClientRect().top - ovRect.top}px`;
         el.style.height = `${cur.offsetHeight + (next ? next.offsetHeight : 0)}px`;
         overlay.appendChild(el);
+        linked.push({ el, upEl, id: it.id });
       });
+    });
+
+    // 占位宽度跟随跨档物件实际宽度，避免图片跨档时与相邻物件重叠
+    linked.forEach(({ el, upEl, id }) => {
+      const w = el.offsetWidth;
+      upEl.style.width = `${w}px`;
+      const downEl = boardEl.querySelector(`[data-down="${id}"]`);
+      if (downEl) downEl.style.width = `${w}px`;
     });
 
     for (let i = 0; i < tierEls.length - 1; i++) {
@@ -497,8 +518,8 @@ export function mount(root) {
     ctx.closePath();
   }
 
-  function cover(ctx, img, x, y, w, h) {
-    const s = Math.max(w / img.width, h / img.height);
+  function contain(ctx, img, x, y, w, h) {
+    const s = Math.min(w / img.width, h / img.height);
     const iw = img.width * s, ih = img.height * s;
     ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
   }
@@ -516,7 +537,7 @@ export function mount(root) {
         ctx.save();
         rr(ctx, x, y, w, h, 10);
         ctx.clip();
-        cover(ctx, img, x, y, w, h);
+        contain(ctx, img, x, y, w, h);
         ctx.restore();
       } else {
         ctx.fillStyle = "#c9c6bd";
@@ -547,28 +568,49 @@ export function mount(root) {
 
       const scale = 2;
       const S = (v) => v * scale;
-      const labelW = 128, tileSize = 96, gap = 12, padX = 16, padY = 14, outer = 30;
+      const labelW = 128, tileSize = 96, gap = 12, padX = 16, padY = 14, outer = 30, maxTileW = 240;
       const headerH = state.title || state.author ? 76 : 0;
 
-      // 每档：跨档占用的列数（本档向下的 + 上一档跨下来的）
-      const reserved = state.tiers.map((t, i) => {
-        const own = t.items.filter((x) => x.span === 2).length;
-        const inh = i > 0 ? state.tiers[i - 1].items.filter((x) => x.span === 2).length : 0;
-        return own + inh;
+      // 单个物件的显示宽度：图片按原图比例，文字为正方形，均不拉伸
+      const itemW = (it) => {
+        if (it.type !== "image") return tileSize;
+        const img = loaded[it.src];
+        const ratio = img && img.height ? img.width / img.height : 1;
+        return Math.max(tileSize, Math.min(maxTileW, tileSize * ratio));
+      };
+      const crossesOf = (t) => t.items.filter((x) => x.span === 2);
+      const normalsOf = (t) => t.items.filter((x) => x.span !== 2);
+      // 该档左侧被跨档物件占用的宽度（本档向下跨 或 上一档跨下来，二者互斥）
+      const leftW = (i) => {
+        const own = crossesOf(state.tiers[i]);
+        const inh = i > 0 ? crossesOf(state.tiers[i - 1]) : [];
+        const list = own.length ? own : inh;
+        return list.reduce((a, it) => a + itemW(it) + gap, 0);
+      };
+
+      // 榜单内层宽度：取各档单行所需宽度的最大值，并设上限
+      const boardMaxW = 1120 - labelW - 2 * padX;
+      const boardInnerW = Math.max(tileSize, Math.min(boardMaxW, Math.max(tileSize,
+        ...state.tiers.map((t, i) => leftW(i) + normalsOf(t).reduce((a, it) => a + itemW(it) + gap, 0)))));
+
+      // 每档按可用宽度换行排布
+      const tierRows = state.tiers.map((t, i) => {
+        const avail = Math.max(tileSize, boardInnerW - leftW(i));
+        const rows = [];
+        let cur = [], curW = 0;
+        normalsOf(t).forEach((it) => {
+          const w = Math.min(itemW(it), avail);
+          if (cur.length && curW + w > avail) { rows.push(cur); cur = []; curW = 0; }
+          cur.push({ it, w });
+          curW += w + gap;
+        });
+        if (cur.length || !rows.length) rows.push(cur);
+        return rows;
       });
-      const needCols = Math.max(1, ...state.tiers.map((t, i) => reserved[i] + t.items.filter((x) => x.span !== 2).length));
-      const colsCap = Math.max(3, Math.min(12, Math.floor((1120 - labelW - 2 * padX + gap) / (tileSize + gap))));
-      const cols = Math.min(needCols, colsCap);
-      const boardInnerW = cols * tileSize + (cols - 1) * gap;
+      const tierHeights = tierRows.map((rows) => padY * 2 + rows.length * tileSize + (rows.length - 1) * gap);
+      const boardH = tierHeights.reduce((a, b) => a + b, 0);
       const tierW = labelW + boardInnerW + 2 * padX;
       const canvasW = outer * 2 + tierW;
-
-      const rowH = (count) => {
-        const rows = Math.max(1, Math.ceil(count / cols));
-        return padY * 2 + rows * tileSize + (rows - 1) * gap;
-      };
-      const tierHeights = state.tiers.map((t, i) => rowH(reserved[i] + t.items.filter((x) => x.span !== 2).length));
-      const boardH = tierHeights.reduce((a, b) => a + b, 0);
       const canvasH = outer * 2 + headerH + boardH;
 
       const cvs = document.createElement("canvas");
@@ -637,22 +679,24 @@ export function mount(root) {
         const startY = ty + th / 2 - ((lines.length - 1) * lh) / 2;
         lines.forEach((ln, k) => ctx.fillText(ln, outer + labelW / 2, startY + k * lh));
 
-        // 本档自身的跨档物件：向下横跨两档，占据最左侧若干列
-        const own = t.items.filter((x) => x.span === 2);
-        own.forEach((it, ci) => {
-          const ix = itemsX + ci * (tileSize + gap);
+        // 本档自身的跨档物件：向下横跨两档，占最左侧
+        let cx = itemsX;
+        crossesOf(t).forEach((it) => {
+          const w = itemW(it);
           const h = th + (tierHeights[ti + 1] || 0);
-          drawItem(ctx, it, ix, ty, tileSize, h, loaded, fs);
+          drawItem(ctx, it, cx, ty, w, h, loaded, fs);
+          cx += w + gap;
         });
 
-        // 普通物件：列号顺延，避开被跨档占据的列
-        const normals = t.items.filter((x) => x.span !== 2);
-        normals.forEach((it, k) => {
-          const idx = reserved[ti] + k;
-          const col = idx % cols, row = Math.floor(idx / cols);
-          const ix = itemsX + col * (tileSize + gap);
-          const iy = ty + padY + row * (tileSize + gap);
-          drawItem(ctx, it, ix, iy, tileSize, tileSize, loaded, fs);
+        // 普通物件：从预留宽度之后开始换行排列
+        let iy = ty + padY;
+        tierRows[ti].forEach((row) => {
+          let ix = itemsX + leftW(ti);
+          row.forEach(({ it, w }) => {
+            drawItem(ctx, it, ix, iy, w, tileSize, loaded, fs);
+            ix += w + gap;
+          });
+          iy += tileSize + gap;
         });
       });
 
