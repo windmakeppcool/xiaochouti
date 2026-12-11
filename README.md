@@ -18,6 +18,7 @@
 | ✍️ 文本工具 | 字数统计、大小写转换、去重排序、JSON 格式化 / 压缩、Base64 与 URL 编解码。 |
 | 📏 单位换算 | 长度、重量、面积、体积、数据、时间、速度、温度等单位换算。 |
 | 🔲 二维码生成 | 输入文本 / 链接生成二维码，可调尺寸、容错级别与配色，支持下载 PNG。二维码库本地内置，离线可用。 |
+| 🎬 HTML 转 GIF | 写一段 HTML / CSS / JS 动画，逐帧录制成 GIF，可调尺寸、时长、帧率、清晰度与配色，支持透明背景与循环。参考 Chrome 网页捕获，纯前端「渲染 → 光栅化 → 量化 → 编码」。 |
 
 ## 技术特点
 
@@ -25,7 +26,8 @@
 - 原生 ES Module + 哈希路由（`#/`、`#/t/<toolId>`），工具按需动态 `import()`
 - CSS 设计系统（`:root` 变量），支持深色模式切换
 - IntersectionObserver 入场动画
-- 第三方库（qrcodejs）本地内置，避免 CDN 依赖，保证离线可用
+- HTML 转 GIF 采用帧精确录制：向预览 iframe 注入运行时 harness，接管 `performance.now` / `Date.now` / `requestAnimationFrame` / 定时器并逐帧推进虚拟时钟，配合 `getAnimations()` 冻结 CSS 动画，实现无漂移抓帧
+- 第三方库（qrcodejs、html2canvas、gifenc）本地内置，避免 CDN 依赖，保证离线可用
 
 ## 目录结构
 
@@ -43,8 +45,12 @@
 │   │       ├── color.js
 │   │       ├── text.js
 │   │       ├── convert.js
-│   │       └── qrcode.js
-│   └── vendor/qrcode.min.js
+│   │       ├── qrcode.js
+│   │       └── htmlgif.js
+│   └── vendor/
+│       ├── qrcode.min.js
+│       ├── html2canvas.min.js
+│       └── gifenc.js
 └── .gitignore
 ```
 
