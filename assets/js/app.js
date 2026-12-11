@@ -51,6 +51,14 @@ export const TOOLS = [
     desc: "输入文字或链接即可生成二维码，可调尺寸与容错级别并下载。",
     load: () => import("./tools/qrcode.js"),
   },
+  {
+    id: "htmlgif",
+    name: "HTML 转 GIF",
+    emoji: "🎬",
+    tag: "创意",
+    desc: "写一段 HTML/CSS/JS 动画，逐帧录制成 GIF，可调尺寸、时长与帧率。",
+    load: () => import("./tools/htmlgif.js"),
+  },
 ];
 
 const app = {
