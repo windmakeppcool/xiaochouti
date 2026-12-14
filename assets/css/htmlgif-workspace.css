@@ -1,0 +1,78 @@
+/* HTML→GIF 工作区重排：两栏工作区 + 全宽紧凑设置区 */
+.gif { min-width: 0; }
+.gif__grid {
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  gap: 16px;
+  align-items: stretch;
+}
+.gif__panel { min-width: 0; overflow: hidden; }
+.gif__panel--ctrl { grid-column: 1 / -1; }
+.gif__editor { height: clamp(340px, 38vw, 430px); min-height: 300px; }
+.gif__viewport { height: clamp(340px, 38vw, 430px); min-height: 300px; flex: 0 0 auto; }
+.gif__stripwrap { padding: 9px 14px 11px; }
+.gif__controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px 18px;
+  padding: 16px;
+}
+.gif__controls > * { min-width: 0; }
+.gif__controls > .field { gap: 8px; }
+.gif__controls > .field:first-child { grid-column: 1 / -1; }
+.gif__controls > .row { gap: 12px !important; }
+.gif__controls > .row .col { min-width: 0; }
+.gif__controls > .row .input,
+.gif__controls > .row .select { width: 100%; min-width: 0; }
+.gif__controls > .row:nth-of-type(3) { grid-column: span 1; }
+.gif__controls > .row:nth-of-type(4) { grid-column: span 1; }
+.gif__controls > .field:has(#gifMode) { grid-column: span 1; }
+.gif__controls > .row:has(#gifBg) { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px !important; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.gif__controls > .row:has(#gifBg) > .col { flex: 0 0 auto; }
+.gif__controls > .row:has(#gifBg) > .col.grow { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 18px !important; }
+.gif__controls > .row:has(#gifBg) .field__label { margin: 0 0 5px; }
+.gif__controls > .row:has(#gifBg) .switch { white-space: nowrap; }
+.gif__rec { grid-column: 1 / -1; min-height: 50px; }
+.gif__progress, .gif__proglabel { grid-column: 1 / -1; }
+.gif__proglabel { margin-top: -8px; }
+.gif__result { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(180px, .55fr) minmax(220px, 1fr) minmax(190px, .65fr); align-items: center; gap: 14px; }
+.gif__resulthead { align-self: start; flex-direction: column; align-items: flex-start; gap: 5px; }
+.gif__preview img { max-height: 150px; }
+.gif__resultactions { flex-direction: column; }
+.gif__recmeta { position: static; margin-left: auto; }
+.gif__examples { max-width: 48%; min-width: 0; }
+.gif__head { min-width: 0; }
+.gif__head .panel__title { min-width: 0; }
+.gif__chiprow { min-width: 0; }
+.gif__controls .chiprow { gap: 7px; }
+.gif__controls .chip { padding: 7px 11px; }
+.gif__controls .field__label { display: block; margin-bottom: 2px; }
+.gif__controls .small { line-height: 1.5; margin: 0; }
+@media (max-width: 900px) {
+  .gif__grid { grid-template-columns: minmax(0, 1fr); }
+  .gif__panel--stage { grid-column: auto; grid-row: auto; }
+  .gif__panel--ctrl { grid-column: auto; }
+  .gif__editor, .gif__viewport { height: 340px; }
+}
+@media (max-width: 680px) {
+  .gif__controls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; padding: 13px; }
+  .gif__controls > .field:first-child,
+  .gif__controls > .row:has(#gifBg),
+  .gif__rec, .gif__progress, .gif__proglabel, .gif__result { grid-column: 1 / -1; }
+  .gif__controls > .field:has(#gifMode) { grid-column: 1 / -1; }
+  .gif__result { grid-template-columns: 1fr; }
+  .gif__resulthead { flex-direction: row; align-items: center; }
+  .gif__resultactions { flex-direction: row; }
+  .gif__rec { flex-wrap: wrap; }
+  .gif__recmeta { width: 100%; text-align: center; margin: 0; }
+  .gif__editor, .gif__viewport { height: 300px; min-height: 260px; }
+  .gif__head { gap: 8px; flex-wrap: wrap; }
+  .gif__examples { max-width: 58%; }
+}
+@media (max-width: 420px) {
+  .gif__controls { grid-template-columns: 1fr; }
+  .gif__controls > .row,
+  .gif__controls > .field:has(#gifMode) { grid-column: 1 / -1; }
+  .gif__controls > .row:has(#gifBg) > .col.grow { gap: 12px !important; }
+  .gif__readout { font-size: 11px; }
+}
