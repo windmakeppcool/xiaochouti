@@ -488,11 +488,28 @@ export function mount(root) {
 
   /* ── 文档构建 / 预览 ──────────────────────────────────── */
 
+  /* WebGL 画布默认每帧合成后清空绘制缓冲，html2canvas 抓帧只能拿到空白。
+     在用户代码之前强制 preserveDrawingBuffer，让 three.js / WebGL 内容也能被捕获。 */
+  const GL_SHIM = `<script>(function () {
+    var patch = function (proto) {
+      if (!proto || !proto.getContext) return;
+      var orig = proto.getContext;
+      proto.getContext = function (type, attrs) {
+        if (typeof type === "string" && /webgl/i.test(type)) {
+          attrs = Object.assign({}, attrs || {}, { preserveDrawingBuffer: true });
+        }
+        return orig.call(this, type, attrs);
+      };
+    };
+    patch(window.HTMLCanvasElement && HTMLCanvasElement.prototype);
+    patch(window.OffscreenCanvas && OffscreenCanvas.prototype);
+  })();<\/script>`;
+
   function buildDoc(exact) {
     const js = els.editors.js.value.replace(/<\/script>/gi, "<\\/script>");
     const harness = exact ? "(" + harnessRuntime.toString() + ")();" : "";
     const bgRule = state.transparent ? "background:transparent;" : "background:" + state.bg + ";";
-    return `<!doctype html><html><head><meta charset="utf-8"><style>
+    return `<!doctype html><html><head><meta charset="utf-8">${GL_SHIM}<style>
 html,body{margin:0;padding:0;width:${state.w}px;height:${state.h}px;overflow:hidden;${bgRule}}
 *,*::before,*::after{box-sizing:border-box;}
 ${els.editors.css.value}
