@@ -59,6 +59,14 @@ export const TOOLS = [
     desc: "写一段 HTML/CSS/JS 动画，逐帧录制成 GIF，可调尺寸、时长与帧率。",
     load: () => import("./tools/htmlgif.js"),
   },
+  {
+    id: "string",
+    name: "羽毛球穿线法",
+    emoji: "🏸",
+    tag: "实用",
+    desc: "内置 32 种穿线法走线图，可逐段演示走线顺序、缩放平移放大查看。",
+    load: () => import("./tools/string.js"),
+  },
 ];
 
 const app = {

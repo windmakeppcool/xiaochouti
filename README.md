@@ -19,6 +19,7 @@
 | 📏 单位换算 | 长度、重量、面积、体积、数据、时间、速度、温度等单位换算。 |
 | 🔲 二维码生成 | 输入文本 / 链接生成二维码，可调尺寸、容错级别与配色，支持下载 PNG。二维码库本地内置，离线可用。 |
 | 🎬 HTML 转 GIF | 写一段 HTML / CSS / JS 动画，逐帧录制成 GIF，可调尺寸、时长、帧率、清晰度与配色，支持透明背景与循环。参考 Chrome 网页捕获，纯前端「渲染 → 光栅化 → 量化 → 编码」。 |
+| 🏸 羽毛球穿线法 | 内置 8 大穿线法（SZ / 李宁 / 尤尼克斯 / 威克多 / 张人基础 · 专业 21 横线 · 专业 22 横线 / 中圳法）共 32 种走线图，可拖拽进度逐段查看走线顺序、一键演示走线，支持孔标 / 线向图层开关与缩放平移。走线图整理自 [gguosong.gitlab.io/string](https://gguosong.gitlab.io/string/)，仅供学习参考。 |
 
 ## 技术特点
 
@@ -36,6 +37,7 @@
 ├── index.html              # 站点外壳
 ├── assets/
 │   ├── css/base.css        # 设计系统与样式
+│   ├── data/string/        # 羽毛球穿线法走线图数据（32 个 SVG + 清单）
 │   ├── img/hero.jpg        # 首页主视觉
 │   ├── js/
 │   │   ├── app.js          # 路由 / 主题 / 菜单 / 首页
@@ -46,7 +48,8 @@
 │   │       ├── text.js
 │   │       ├── convert.js
 │   │       ├── qrcode.js
-│   │       └── htmlgif.js
+│   │       ├── htmlgif.js
+│   │       └── string.js
 │   └── vendor/
 │       ├── qrcode.min.js
 │       ├── html2canvas.min.js
