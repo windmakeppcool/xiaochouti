@@ -23,6 +23,7 @@ export function mount(root) {
   };
   const cache = new Map(); // id -> svg text
   let refs = null; // { v, vr, h, lab, arr, Lv, Lvr, Lh }
+  let svgEl = null;
   let drag = null;
 
   root.innerHTML = `
@@ -233,8 +234,20 @@ export function mount(root) {
   $("#str-play").addEventListener("click", play);
 
   /* ---------- 缩放 / 平移 ---------- */
+  // 通过改变 SVG 的实际渲染尺寸来缩放（而非 CSS transform scale），
+  // 让浏览器始终按矢量重新栅格化，保证放大后依然清晰无损。
   function applyTransform() {
-    canvasEl.style.transform = `translate(${state.tx}px, ${state.ty}px) scale(${state.z})`;
+    if (svgEl) {
+      const vb = svgEl.viewBox?.baseVal;
+      const ratio = vb && vb.height ? vb.width / vb.height : 2400 / 3200;
+      const availW = Math.max(1, viewportEl.clientWidth - 24);
+      const availH = Math.max(1, viewportEl.clientHeight - 24);
+      const fitW = Math.min(availW, availH * ratio);
+      const fitH = fitW / ratio;
+      svgEl.style.width = fitW * state.z + "px";
+      svgEl.style.height = fitH * state.z + "px";
+    }
+    canvasEl.style.transform = `translate(${state.tx}px, ${state.ty}px)`;
     zValBtn.textContent = Math.round(state.z * 100) + "%";
   }
   function resetZoom() {
@@ -311,6 +324,7 @@ export function mount(root) {
     resetZoom();
     canvasEl.innerHTML = `<div class="str__loading">加载走线图…</div>`;
     refs = null;
+    svgEl = null;
 
     let text = cache.get(id);
     try {
@@ -338,6 +352,8 @@ export function mount(root) {
         return L;
       };
       refs = { v, vr, h, lab, arr, Lv: dash(v), Lvr: dash(vr), Lh: dash(h) };
+      svgEl = svg;
+      applyTransform();
       applyToggles();
       applyProgress();
     } catch (err) {
@@ -347,6 +363,7 @@ export function mount(root) {
   }
 
   /* ---------- 初始化 ---------- */
+  window.addEventListener("resize", applyTransform);
   renderCats();
   renderVariants();
   syncProgressUI();
@@ -355,5 +372,6 @@ export function mount(root) {
 
   return () => {
     stopPlay();
+    window.removeEventListener("resize", applyTransform);
   };
 }

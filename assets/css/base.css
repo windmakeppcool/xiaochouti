@@ -595,10 +595,11 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .str__viewport.is-panning { cursor: grabbing; }
 .str__canvas {
-  position: absolute; inset: 0; padding: 12px; display: grid; place-items: center;
-  will-change: transform; transform-origin: center center;
+  position: absolute; inset: 0; padding: 12px;
+  display: flex; align-items: center; justify-content: center;
+  transform-origin: center center;
 }
-.str__canvas svg { width: 100%; height: 100%; display: block; }
+.str__canvas svg { width: 100%; height: 100%; display: block; flex: 0 0 auto; max-width: none; max-height: none; }
 .str__loading { color: var(--muted); font-size: 14px; }
 .str__loading--err { color: var(--danger); }
 
