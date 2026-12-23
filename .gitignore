@@ -10,3 +10,9 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+
+# Superpowers scratch
+.superpowers/
+
+# Local preview tool config
+.claude/

@@ -60,6 +60,14 @@ export const TOOLS = [
     load: () => import("./tools/htmlgif.js"),
   },
   {
+    id: "screengif",
+    name: "网页 GIF 录屏",
+    emoji: "📹",
+    tag: "实用",
+    desc: "录制当前标签页或框选选定区域，直接生成 GIF 动图。纯前端本地处理，无需安装插件。",
+    load: () => import("./tools/screengif.js"),
+  },
+  {
     id: "string",
     name: "羽毛球穿线法",
     emoji: "🏸",
