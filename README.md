@@ -19,6 +19,7 @@
 | 📏 单位换算 | 长度、重量、面积、体积、数据、时间、速度、温度等单位换算。 |
 | 🔲 二维码生成 | 输入文本 / 链接生成二维码，可调尺寸、容错级别与配色，支持下载 PNG。二维码库本地内置，离线可用。 |
 | 🎬 HTML 转 GIF | 写一段 HTML / CSS / JS 动画，逐帧录制成 GIF。参考 Chrome Capture 录制设置，支持帧精确（虚拟时钟无漂移）与实时（真实时间戳计时、手动停止）双模式、3 秒倒计时、光标圆点与点击波纹高亮、最大输出分辨率等比缩放与 2× 超采样、随时「停止并生成」/「取消」、抖动去色带、帧间差分压缩、0.25×–4× 倍速与循环开关；抓帧一次后调整导出参数或点选删帧/抽帧均可免重录重新生成，编码在 Web Worker 中进行（失败自动回退主线程）。纯前端本地运行，支持透明背景。 |
+| 📹 网页 GIF 录屏 | 录制真实网页画面并直接生成 GIF，提供「当前标签页」「选定区域」两个入口（参考 Chrome Capture 弹窗）：基于 `getDisplayMedia` 捕获标签页视频流，Canvas 裁切缩放到指定最大宽度与帧率后，由 Web Worker 流式编码为 GIF（全局调色板 + 帧间差分压缩 + 可选抖动），无需安装扩展、不经视频中间格式。支持录制时长、倒计时、十字准星拖拽框选、Document PiP 悬浮控制小窗与标签页标题计时（录制中不叠加遮挡画面的浮层），以及结果预览、下载和会话历史列表。 |
 | 🏸 羽毛球穿线法 | 内置 8 大穿线法（SZ / 李宁 / 尤尼克斯 / 威克多 / 张人基础 · 专业 21 横线 · 专业 22 横线 / 中圳法）共 32 种走线图，可拖拽进度逐段查看走线顺序、一键演示走线，支持孔标 / 线向图层开关与缩放平移。走线图整理自 [gguosong.gitlab.io/string](https://gguosong.gitlab.io/string/)，仅供学习参考。 |
 
 ## 技术特点
@@ -84,6 +85,13 @@ node --test tests/htmlgif-core.test.mjs
 
 ```bash
 node tests/htmlgif-e2e.mjs
+```
+
+「网页 GIF 录屏」的单元测试与端到端测试（含真实 `getDisplayMedia` 自动授权录制、模拟流框选像素级裁切验证、取消与路由清理、Worker 回退、移动端布局）：
+
+```bash
+node --test tests/screengif-core.test.mjs tests/screengif-encoder.test.mjs
+node tests/screengif-e2e.mjs
 ```
 
 ## 许可
