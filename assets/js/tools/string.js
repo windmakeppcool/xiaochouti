@@ -24,7 +24,10 @@ export function mount(root) {
   const cache = new Map(); // id -> svg text
   let refs = null; // { v, vr, h, lab, arr, Lv, Lvr, Lh }
   let svgEl = null;
+  let baseVb = null; // 原始 viewBox 尺寸，缩放只改 viewBox，不改变 SVG 元素尺寸
   let drag = null;
+  let pinch = null;
+  const pointers = new Map();
 
   root.innerHTML = `
   <div class="str">
@@ -44,20 +47,25 @@ export function mount(root) {
           <span class="panel__hint">拖动查看走线顺序</span>
         </div>
 
-        <div class="str__slider">
-          <div class="str__slabel"><span>短边（竖线）</span><b id="str-pv-out">100%</b></div>
-          <input class="range" id="str-pv" type="range" min="0" max="100" value="100" />
-        </div>
-        <div class="str__slider">
-          <div class="str__slabel"><span>长边（横线）</span><b id="str-ph-out">100%</b></div>
-          <input class="range" id="str-ph" type="range" min="0" max="100" value="100" />
+        <div class="str__sliders">
+          <div class="str__slider">
+            <div class="str__slabel"><span>短边（竖线）</span><b id="str-pv-out">100%</b></div>
+            <input class="range" id="str-pv" type="range" min="0" max="100" value="100" />
+          </div>
+          <div class="str__slider">
+            <div class="str__slabel"><span>长边（横线）</span><b id="str-ph-out">100%</b></div>
+            <input class="range" id="str-ph" type="range" min="0" max="100" value="100" />
+          </div>
         </div>
 
         <div class="str__actions">
           <button class="btn btn--primary btn--sm" id="str-play" type="button">▶ 演示走线</button>
           <button class="btn btn--ghost btn--sm" id="str-reset" type="button">重置</button>
         </div>
+      </div>
 
+      <div class="panel str__toggles-panel">
+        <div class="panel__head"><span class="panel__title">显示图层</span></div>
         <div class="str__toggles">
           <label class="switch"><input type="checkbox" id="tg-v" checked /><span class="switch__track"></span><span>显示短边</span></label>
           <label class="switch"><input type="checkbox" id="tg-h" checked /><span class="switch__track"></span><span>显示长边</span></label>
@@ -96,7 +104,10 @@ export function mount(root) {
         <span class="str__legend-item"><i class="str__dot" style="background:#0D9DEE"></i>短边（竖线）</span>
         <span class="str__legend-item"><i class="str__dot" style="background:#FF0000"></i>长边（横线）</span>
         <span class="str__legend-item"><i class="str__dot" style="background:linear-gradient(90deg,#C71585,#0899EB)"></i>渐变色孔＝双线孔位</span>
-        <span class="str__legend-hint">滚轮缩放 · 拖拽平移</span>
+        <span class="str__legend-hint">
+          <span class="str__hint-desktop">滚轮缩放 · 拖拽平移</span>
+          <span class="str__hint-touch">双指缩放 · 单指拖动</span>
+        </span>
       </div>
     </div>
   </div>`;
@@ -113,6 +124,27 @@ export function mount(root) {
   const pvOut = $("#str-pv-out");
   const phOut = $("#str-ph-out");
   const zValBtn = $("#z-val");
+
+  const stageEl = $(".str__stage");
+  const sideEl = $(".str__side");
+  const ctrlEl = $(".str__ctrl");
+  const togglesPanel = $(".str__toggles-panel");
+  const legendEl = $(".str__legend");
+  const viewInner = root.closest(".view-inner");
+  viewInner?.classList.add("view-inner--string");
+
+  // 手机端把进度面板移进画布面板内部，紧贴走线图下方，拖动时无需上下滚动。
+  const mqCompact = window.matchMedia("(max-width: 900px)");
+  function layoutCtrl() {
+    if (mqCompact.matches) {
+      if (ctrlEl.parentElement !== stageEl) stageEl.insertBefore(ctrlEl, legendEl);
+      ctrlEl.classList.add("str__ctrl--inline");
+    } else {
+      if (ctrlEl.parentElement !== sideEl) sideEl.insertBefore(ctrlEl, togglesPanel);
+      ctrlEl.classList.remove("str__ctrl--inline");
+    }
+    applyTransform();
+  }
 
   const byCat = (cat) => PATTERNS.filter((p) => p.cat === cat);
 
@@ -150,10 +182,14 @@ export function mount(root) {
 
   /* ---------- 进度 & 图层 ---------- */
   function syncProgressUI() {
-    pvInput.value = String(Math.round(state.pv * 100));
-    phInput.value = String(Math.round(state.ph * 100));
-    pvOut.textContent = pvInput.value + "%";
-    phOut.textContent = phInput.value + "%";
+    const pv = String(Math.round(state.pv * 100));
+    const ph = String(Math.round(state.ph * 100));
+    pvInput.value = pv;
+    phInput.value = ph;
+    pvInput.style.setProperty("--p", pv + "%");
+    phInput.style.setProperty("--p", ph + "%");
+    pvOut.textContent = pv + "%";
+    phOut.textContent = ph + "%";
   }
 
   function applyProgress() {
@@ -234,20 +270,27 @@ export function mount(root) {
   $("#str-play").addEventListener("click", play);
 
   /* ---------- 缩放 / 平移 ---------- */
-  // 通过改变 SVG 的实际渲染尺寸来缩放（而非 CSS transform scale），
-  // 让浏览器始终按矢量重新栅格化，保证放大后依然清晰无损。
+  // 走线图是纯矢量 SVG。缩放/平移只修改 viewBox，SVG 元素始终占满视口并按
+  // 设备像素重新栅格化，不使用 CSS transform / scale，放大缩小都不会模糊。
+  const MIN_ZOOM = 0.5;
+  const MAX_ZOOM = 8;
+  const clampZoom = (z) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
+
   function applyTransform() {
-    if (svgEl) {
-      const vb = svgEl.viewBox?.baseVal;
-      const ratio = vb && vb.height ? vb.width / vb.height : 2400 / 3200;
+    if (svgEl && baseVb) {
       const availW = Math.max(1, viewportEl.clientWidth - 24);
       const availH = Math.max(1, viewportEl.clientHeight - 24);
-      const fitW = Math.min(availW, availH * ratio);
-      const fitH = fitW / ratio;
-      svgEl.style.width = fitW * state.z + "px";
-      svgEl.style.height = fitH * state.z + "px";
+      const fitScale = Math.min(availW / baseVb.w, availH / baseVb.h);
+      const scale = fitScale * state.z;
+      const viewW = availW / scale;
+      const viewH = availH / scale;
+      const cx = baseVb.w / 2 - state.tx / scale;
+      const cy = baseVb.h / 2 - state.ty / scale;
+      svgEl.setAttribute(
+        "viewBox",
+        `${cx - viewW / 2} ${cy - viewH / 2} ${viewW} ${viewH}`
+      );
     }
-    canvasEl.style.transform = `translate(${state.tx}px, ${state.ty}px)`;
     zValBtn.textContent = Math.round(state.z * 100) + "%";
   }
   function resetZoom() {
@@ -255,7 +298,7 @@ export function mount(root) {
     applyTransform();
   }
   function zoomAt(z2, mx, my) {
-    z2 = Math.max(0.6, Math.min(6, z2));
+    z2 = clampZoom(z2);
     const k = z2 / state.z;
     state.tx = mx - k * (mx - state.tx);
     state.ty = my - k * (my - state.ty);
@@ -263,11 +306,7 @@ export function mount(root) {
     applyTransform();
   }
   function centerZoom(factor) {
-    const k = factor;
-    state.tx *= k;
-    state.ty *= k;
-    state.z = Math.max(0.6, Math.min(6, state.z * factor));
-    applyTransform();
+    zoomAt(state.z * factor, 0, 0);
   }
 
   $("#z-in").addEventListener("click", () => centerZoom(1.25));
@@ -280,30 +319,82 @@ export function mount(root) {
     const rect = viewportEl.getBoundingClientRect();
     const mx = e.clientX - rect.left - rect.width / 2;
     const my = e.clientY - rect.top - rect.height / 2;
-    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    const raw = e.ctrlKey
+      ? Math.exp(-e.deltaY * 0.003)
+      : (e.deltaY < 0 ? 1.12 : 1 / 1.12);
+    const factor = Math.max(0.75, Math.min(1.33, raw));
     zoomAt(state.z * factor, mx, my);
   }, { passive: false });
 
+  function viewportCenter() {
+    const rect = viewportEl.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  }
+  function pinchMetrics() {
+    const [a, b] = [...pointers.values()];
+    const c = viewportCenter();
+    return {
+      mx: (a.x + b.x) / 2 - c.x,
+      my: (a.y + b.y) / 2 - c.y,
+      dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+    };
+  }
+
   viewportEl.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;
-    drag = { x: e.clientX, y: e.clientY, tx: state.tx, ty: state.ty };
-    viewportEl.classList.add("is-panning");
-    viewportEl.setPointerCapture(e.pointerId);
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { viewportEl.setPointerCapture(e.pointerId); } catch { /* noop */ }
+
+    if (pointers.size === 1) {
+      drag = { x: e.clientX, y: e.clientY, tx: state.tx, ty: state.ty };
+      pinch = null;
+      viewportEl.classList.add("is-panning");
+    } else if (pointers.size === 2) {
+      // 双指：记录起始中点、距离与当前视图，后续按增量同时缩放 + 平移
+      drag = null;
+      pinch = { ...pinchMetrics(), z: state.z, tx: state.tx, ty: state.ty };
+      viewportEl.classList.remove("is-panning");
+    }
   });
   viewportEl.addEventListener("pointermove", (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pinch && pointers.size >= 2) {
+      const m = pinchMetrics();
+      const z2 = clampZoom(pinch.z * (m.dist / pinch.dist));
+      const k = z2 / pinch.z;
+      state.z = z2;
+      state.tx = m.mx - k * (pinch.mx - pinch.tx);
+      state.ty = m.my - k * (pinch.my - pinch.ty);
+      applyTransform();
+      return;
+    }
     if (!drag) return;
     state.tx = drag.tx + (e.clientX - drag.x);
     state.ty = drag.ty + (e.clientY - drag.y);
     applyTransform();
   });
-  const endDrag = (e) => {
-    if (!drag) return;
-    drag = null;
-    viewportEl.classList.remove("is-panning");
+  const endPointer = (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
     try { viewportEl.releasePointerCapture(e.pointerId); } catch { /* noop */ }
+
+    if (pointers.size === 1) {
+      // 松开一根手指后，剩余手指继续平移
+      const p = [...pointers.values()][0];
+      pinch = null;
+      drag = { x: p.x, y: p.y, tx: state.tx, ty: state.ty };
+      viewportEl.classList.add("is-panning");
+    } else if (pointers.size === 0) {
+      drag = null;
+      pinch = null;
+      viewportEl.classList.remove("is-panning");
+    }
   };
-  viewportEl.addEventListener("pointerup", endDrag);
-  viewportEl.addEventListener("pointercancel", endDrag);
+  viewportEl.addEventListener("pointerup", endPointer);
+  viewportEl.addEventListener("pointercancel", endPointer);
+  viewportEl.addEventListener("gesturestart", (e) => e.preventDefault());
 
   /* ---------- 加载走线图 ---------- */
   function renderNote(p) {
@@ -325,6 +416,7 @@ export function mount(root) {
     canvasEl.innerHTML = `<div class="str__loading">加载走线图…</div>`;
     refs = null;
     svgEl = null;
+    baseVb = null;
 
     let text = cache.get(id);
     try {
@@ -352,6 +444,11 @@ export function mount(root) {
         return L;
       };
       refs = { v, vr, h, lab, arr, Lv: dash(v), Lvr: dash(vr), Lh: dash(h) };
+      const vb = svg.viewBox?.baseVal;
+      baseVb = {
+        w: vb && vb.width ? vb.width : 2400,
+        h: vb && vb.height ? vb.height : 3200,
+      };
       svgEl = svg;
       applyTransform();
       applyToggles();
@@ -364,6 +461,11 @@ export function mount(root) {
 
   /* ---------- 初始化 ---------- */
   window.addEventListener("resize", applyTransform);
+  if (mqCompact.addEventListener) mqCompact.addEventListener("change", layoutCtrl);
+  else mqCompact.addListener?.(layoutCtrl);
+  const ro = new ResizeObserver(() => applyTransform());
+  ro.observe(viewportEl);
+  layoutCtrl();
   renderCats();
   renderVariants();
   syncProgressUI();
@@ -373,5 +475,9 @@ export function mount(root) {
   return () => {
     stopPlay();
     window.removeEventListener("resize", applyTransform);
+    if (mqCompact.removeEventListener) mqCompact.removeEventListener("change", layoutCtrl);
+    else mqCompact.removeListener?.(layoutCtrl);
+    ro.disconnect();
+    viewInner?.classList.remove("view-inner--string");
   };
 }
