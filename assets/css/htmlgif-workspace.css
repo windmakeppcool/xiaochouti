@@ -1,78 +1,150 @@
-/* HTML→GIF 工作区重排：两栏工作区 + 全宽紧凑设置区 */
+/* HTML→GIF 工作区布局：上方源码/舞台两栏 + 下方通栏三组录制设置与操作区 */
 .gif { min-width: 0; }
+.gif [hidden] { display: none !important; }
 .gif__grid {
   grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
   gap: 16px;
   align-items: stretch;
 }
 .gif__panel { min-width: 0; overflow: hidden; }
+.gif__panel--stage { grid-column: auto; grid-row: auto; }
 .gif__panel--ctrl { grid-column: 1 / -1; }
 .gif__editor { height: clamp(340px, 38vw, 430px); min-height: 300px; }
 .gif__viewport { height: clamp(340px, 38vw, 430px); min-height: 300px; flex: 0 0 auto; }
-.gif__stripwrap { padding: 9px 14px 11px; }
+.gif__head { min-width: 0; gap: 10px; }
+.gif__head .panel__title { min-width: 0; }
+.gif__examples { max-width: 52%; min-width: 0; }
+
+/* 舞台内浮层 */
+.gif__frameoverlay {
+  position: absolute; inset: 0; z-index: 6;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.gif__frameoverlay canvas { width: 100%; height: 100%; display: block; object-fit: contain; }
+.gif__frameovertag {
+  position: absolute; top: 10px; left: 10px;
+  padding: 4px 9px; border-radius: 999px;
+  background: rgba(17, 17, 20, .78); color: #fff;
+  font-size: 12px; font-weight: 600; line-height: 1.4;
+}
+.gif__countdown {
+  position: absolute; inset: 0; z-index: 10;
+  display: grid; place-items: center;
+  background: rgba(0, 0, 0, .34); color: #fff;
+  font-size: clamp(48px, 9vw, 86px); font-weight: 900;
+  text-shadow: 0 8px 32px rgba(0, 0, 0, .5);
+  pointer-events: auto;
+  cursor: default;
+}
+
+/* 帧序列 */
+.gif__stripwrap { padding: 9px 14px 12px; }
+.gif__striphead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
+.gif__striptools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.gif__stripbtn {
+  font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 6px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
+  cursor: pointer; transition: background .15s, border-color .15s;
+}
+.gif__stripbtn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.gif__stripbtn:disabled { opacity: .45; cursor: not-allowed; }
+.gif__strip { height: 56px; align-items: flex-start; padding-bottom: 5px; }
+.gif__thumbitem {
+  position: relative; flex: 0 0 auto; line-height: 0; cursor: pointer;
+  border-radius: 7px; border: 2px solid transparent;
+  transition: border-color .14s, box-shadow .14s;
+}
+.gif__thumbitem .gif__thumb { border: 0; border-radius: 4px; display: block; animation: none; }
+.gif__thumbitem:hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.gif__thumbitem.is-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.gif__thumbnum {
+  position: absolute; left: 3px; top: 3px; z-index: 1;
+  font-family: var(--mono); font-size: 9.5px; line-height: 1.4; padding: 0 3px;
+  border-radius: 3px; background: rgba(0, 0, 0, .62); color: #fff; pointer-events: none;
+}
+
+/* 录制设置三列分组 */
 .gif__controls {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
-  gap: 14px 18px;
-  padding: 16px;
+  align-items: stretch;
+  gap: 14px;
+  padding: 14px;
 }
-.gif__controls > * { min-width: 0; }
-.gif__controls > .field { gap: 8px; }
-.gif__controls > .field:first-child { grid-column: 1 / -1; }
-.gif__controls > .row { gap: 12px !important; }
-.gif__controls > .row .col { min-width: 0; }
-.gif__controls > .row .input,
-.gif__controls > .row .select { width: 100%; min-width: 0; }
-.gif__controls > .row:nth-of-type(3) { grid-column: span 1; }
-.gif__controls > .row:nth-of-type(4) { grid-column: span 1; }
-.gif__controls > .field:has(#gifMode) { grid-column: span 1; }
-.gif__controls > .row:has(#gifBg) { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px !important; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
-.gif__controls > .row:has(#gifBg) > .col { flex: 0 0 auto; }
-.gif__controls > .row:has(#gifBg) > .col.grow { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 18px !important; }
-.gif__controls > .row:has(#gifBg) .field__label { margin: 0 0 5px; }
-.gif__controls > .row:has(#gifBg) .switch { white-space: nowrap; }
-.gif__rec { grid-column: 1 / -1; min-height: 50px; }
-.gif__progress, .gif__proglabel { grid-column: 1 / -1; }
-.gif__proglabel { margin-top: -8px; }
-.gif__result { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(180px, .55fr) minmax(220px, 1fr) minmax(190px, .65fr); align-items: center; gap: 14px; }
-.gif__resulthead { align-self: start; flex-direction: column; align-items: flex-start; gap: 5px; }
-.gif__preview img { max-height: 150px; }
+.gif__group {
+  min-width: 0; padding: 13px 14px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.gif__grouphead { font-size: 13.5px; font-weight: 800; color: var(--ink); }
+.gif__group .field { display: grid; gap: 5px; min-width: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.gif__group .field__label { display: block; margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.gif__group .input, .gif__group .select { width: 100%; min-width: 0; font-size: 13px; }
+.gif__group .small { font-size: 12px; line-height: 1.5; margin: 0; }
+.gif__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.gif__switchrow { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.gif__switchrow .switch, .gif__group > .switch { font-size: 12.5px; white-space: nowrap; }
+.gif__colorline { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.gif__colorcontrols { display: inline-flex; align-items: center; gap: 12px; }
+.gif__colorcontrols .switch { font-size: 12.5px; white-space: nowrap; }
+.color-input--sm { width: 30px !important; height: 30px !important; border-radius: 8px !important; }
+.select--xs { width: auto !important; padding: 5px 8px !important; font-size: 12px !important; }
+.gif__outhint { padding: 6px 9px; border-radius: 8px; background: var(--surface-2); border: 1px dashed var(--line-strong); }
+.gif__divider { height: 1px; background: var(--line); margin: 1px 0; }
+.gif__controls .chiprow { gap: 6px; }
+.gif__controls .chip { padding: 6px 10px; font-size: 12px; }
+.gif__group code { font-family: var(--mono); font-size: 11.5px; }
+
+/* 底部按钮与进度 */
+.gif__actions {
+  grid-column: 1 / -1; min-width: 0;
+  display: flex; flex-direction: column; gap: 10px;
+  padding-top: 2px;
+}
+.gif__btnbar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
+.gif__btnbar .gif__rec {
+  flex: 1 1 260px; width: auto; min-height: 52px;
+  position: relative;
+}
+.gif__btnbar .gif__recmeta { position: static; margin-left: 8px; font-size: 11px; opacity: .78; }
+.gif__btnbar > .btn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; padding: 0 18px; }
+.gif__stopbtn { background: var(--accent) !important; color: #fff !important; }
+.gif__regenbtn.is-dirty {
+  border-color: var(--accent); color: var(--accent);
+  background: var(--accent-soft); font-weight: 700;
+}
+.gif__proglabel { margin: 0; min-height: 18px; font-size: 12.5px; }
+
+.gif__result {
+  margin-top: 4px; padding: 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2);
+  display: grid; grid-template-columns: minmax(200px, .65fr) minmax(220px, 1fr) minmax(170px, .55fr);
+  align-items: center; gap: 16px;
+}
+.gif__resulthead { flex-direction: column; align-items: flex-start; gap: 6px; }
+.gif__resulthead .muted { font-weight: 500; font-size: 12px; line-height: 1.5; }
+.gif__preview img { max-height: 170px; max-width: 100%; }
 .gif__resultactions { flex-direction: column; }
-.gif__recmeta { position: static; margin-left: auto; }
-.gif__examples { max-width: 48%; min-width: 0; }
-.gif__head { min-width: 0; }
-.gif__head .panel__title { min-width: 0; }
-.gif__chiprow { min-width: 0; }
-.gif__controls .chiprow { gap: 7px; }
-.gif__controls .chip { padding: 7px 11px; }
-.gif__controls .field__label { display: block; margin-bottom: 2px; }
-.gif__controls .small { line-height: 1.5; margin: 0; }
+
 @media (max-width: 900px) {
   .gif__grid { grid-template-columns: minmax(0, 1fr); }
-  .gif__panel--stage { grid-column: auto; grid-row: auto; }
+  .gif__panel--stage { grid-column: 1 / -1; grid-row: auto; }
   .gif__panel--ctrl { grid-column: auto; }
   .gif__editor, .gif__viewport { height: 340px; }
-}
-@media (max-width: 680px) {
-  .gif__controls { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; padding: 13px; }
-  .gif__controls > .field:first-child,
-  .gif__controls > .row:has(#gifBg),
-  .gif__rec, .gif__progress, .gif__proglabel, .gif__result { grid-column: 1 / -1; }
-  .gif__controls > .field:has(#gifMode) { grid-column: 1 / -1; }
+  .gif__controls { grid-template-columns: minmax(0, 1fr); }
+  .gif__group--export { grid-column: auto; }
   .gif__result { grid-template-columns: 1fr; }
-  .gif__resulthead { flex-direction: row; align-items: center; }
+  .gif__resulthead { flex-direction: row; flex-wrap: wrap; align-items: baseline; }
   .gif__resultactions { flex-direction: row; }
-  .gif__rec { flex-wrap: wrap; }
-  .gif__recmeta { width: 100%; text-align: center; margin: 0; }
-  .gif__editor, .gif__viewport { height: 300px; min-height: 260px; }
-  .gif__head { gap: 8px; flex-wrap: wrap; }
-  .gif__examples { max-width: 58%; }
 }
-@media (max-width: 420px) {
-  .gif__controls { grid-template-columns: 1fr; }
-  .gif__controls > .row,
-  .gif__controls > .field:has(#gifMode) { grid-column: 1 / -1; }
-  .gif__controls > .row:has(#gifBg) > .col.grow { gap: 12px !important; }
-  .gif__readout { font-size: 11px; }
+
+@media (max-width: 560px) {
+  .gif__row { grid-template-columns: 1fr; }
+  .gif__btnbar .gif__rec { flex: 1 1 100%; flex-wrap: wrap; padding: 12px; }
+  .gif__btnbar .gif__recmeta { flex-basis: 100%; margin: 2px 0 0; text-align: center; }
+  .gif__btnbar > .btn { flex: 1 1 auto; min-height: 42px; padding: 9px 12px; }
+  .gif__examples { max-width: 100%; }
+  .gif__editor, .gif__viewport { height: 300px; min-height: 260px; }
 }
