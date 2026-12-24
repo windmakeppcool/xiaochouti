@@ -75,6 +75,14 @@ export const TOOLS = [
     desc: "内置 32 种穿线法走线图，可逐段演示走线顺序、缩放平移放大查看。",
     load: () => import("./tools/string.js"),
   },
+  {
+    id: "dataaudit",
+    name: "数据验真",
+    emoji: "🔎",
+    tag: "实用",
+    desc: "本地查验表格数据与汇总统计中的异常信号：末位数字、本福特定律、重复值、GRIM / SPRITE 等。",
+    load: () => import("./tools/dataaudit.js"),
+  },
 ];
 
 const app = {
